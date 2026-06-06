@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gaming Hours Statistics Analyzer</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    * {
+        box-sizing: border-box;
+        font-family: Arial, sans-serif;
+    }
+
+    body {
+        background: #f4f6f8;
+        margin: 0;
+        padding: 20px;
+    }
+
+    .container {
+        max-width: 1000px;
+        margin: auto;
+        background: white;
+        padding: 25px;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    h1 {
+        text-align: center;
+        color: #333;
+    }
+
+    textarea {
+        width: 100%;
+        height: 120px;
+        resize: vertical;
+        padding: 10px;
+        font-size: 16px;
+    }
+
+    button {
+        margin-top: 12px;
+        padding: 12px 20px;
+        background: #2563eb;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 16px;
+    }
+
+    button:hover {
+        background: #1d4ed8;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
+        gap: 12px;
+        margin-top: 20px;
+    }
+
+    .card {
+        background: #f8fafc;
+        padding: 15px;
+        border-radius: 8px;
+        border-left: 5px solid #2563eb;
+    }
+
+    .card h3 {
+        margin: 0;
+        font-size: 14px;
+        color: #666;
+    }
+
+    .card p {
+        margin: 8px 0 0;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .plot-container {
+        margin-top: 30px;
+    }
+
+    canvas {
+        max-height: 450px;
+    }
+
+    .instructions {
+        background: #eef6ff;
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Gaming Hours Statistics Analyzer</h1>
+
+    <div class="instructions">
+        Enter daily gaming hours separated by commas, spaces, or new lines.<br>
+        Example: 2, 4.5, 3, 6, 1, 5, 4
+    </div>
+
+    <textarea id="dataInput" placeholder="Enter gaming hours..."></textarea>
+    <br>
+    <button onclick="analyzeData()">Analyze Data</button>
+
+    <div class="stats-grid" id="stats"></div>
+
+    <div class="plot-container">
+        <canvas id="boxPlot"></canvas>
+    </div>
+</div>
+
+<script>
+let chart;
+
+function parseData() {
+    const input = document.getElementById("dataInput").value;
+
+    return input
+        .split(/[\s,]+/)
+        .map(Number)
+        .filter(n => !isNaN(n));
+}
+
+function mean(arr) {
+    return arr.reduce((a,b) => a+b, 0) / arr.length;
+}
+
+function median(arr) {
+    const sorted = [...arr].sort((a,b) => a-b);
+    const mid = Math.floor(sorted.length / 2);
+
+    return sorted.length % 2
+        ? sorted[mid]
+        : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function percentile(sorted, p) {
+    const index = (sorted.length - 1) * p;
+    const lower = Math.floor(index);
+    const upper = Math.ceil(index);
+
+    if (lower === upper) return sorted[index];
+
+    return sorted[lower] +
+        (sorted[upper] - sorted[lower]) *
+        (index - lower);
+}
+
+function standardDeviation(arr) {
+    const avg = mean(arr);
+    const variance =
+        arr.reduce((sum, val) =>
+            sum + Math.pow(val - avg, 2), 0)
+        / (arr.length - 1);
+
+    return Math.sqrt(variance);
+}
+
+function analyzeData() {
+    const data = parseData();
+
+    if (data.length < 2) {
+        alert("Please enter at least two values.");
+        return;
+    }
+
+    const sorted = [...data].sort((a,b)=>a-b);
+
+    const min = sorted[0];
+    const max = sorted[sorted.length - 1];
+    const avg = mean(data);
+    const med = median(data);
+    const q1 = percentile(sorted, 0.25);
+    const q3 = percentile(sorted, 0.75);
+    const iqr = q3 - q1;
+    const sd = standardDeviation(data);
+
+    document.getElementById("stats").innerHTML = `
+        <div class="card"><h3>Count</h3><p>${data.length}</p></div>
+        <div class="card"><h3>Mean</h3><p>${avg.toFixed(2)}</p></div>
+        <div class="card"><h3>Median</h3><p>${med.toFixed(2)}</p></div>
+        <div class="card"><h3>Std Dev</h3><p>${sd.toFixed(2)}</p></div>
+        <div class="card"><h3>Minimum</h3><p>${min}</p></div>
+        <div class="card"><h3>Q1</h3><p>${q1.toFixed(2)}</p></div>
+        <div class="card"><h3>Q3</h3><p>${q3.toFixed(2)}</p></div>
+        <div class="card"><h3>Maximum</h3><p>${max}</p></div>
+        <div class="card"><h3>IQR</h3><p>${iqr.toFixed(2)}</p></div>
+    `;
+
+    drawBoxPlot(min, q1, med, q3, max);
+}
+
+function drawBoxPlot(min, q1, medianVal, q3, max) {
+
+    const ctx = document.getElementById("boxPlot").getContext("2d");
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Gaming Hours Distribution'],
+            datasets: [{
+                label: 'Box Plot',
+                data: [q3 - q1],
+                backgroundColor: 'rgba(37,99,235,0.4)',
+                borderColor: '#2563eb',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: () =>
+`Min: ${min}
+Q1: ${q1.toFixed(2)}
+Median: ${medianVal.toFixed(2)}
+Q3: ${q3.toFixed(2)}
+Max: ${max}`
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    display: false
+                },
+                x: {
+                    min: min - 1,
+                    max: max + 1,
+                    title: {
+                        display: true,
+                        text: 'Hours'
+                    }
+                }
+            }
+        },
+        plugins: [{
+            id: 'customBoxPlot',
+            afterDatasetsDraw(chart) {
+
+                const {ctx, scales:{x}} = chart;
+
+                const y = chart.getDatasetMeta(0).data[0].y;
+
+                ctx.save();
+
+                const minX = x.getPixelForValue(min);
+                const q1X = x.getPixelForValue(q1);
+                const medX = x.getPixelForValue(medianVal);
+                const q3X = x.getPixelForValue(q3);
+                const maxX = x.getPixelForValue(max);
+
+                // whiskers
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 2;
+
+                ctx.beginPath();
+                ctx.moveTo(minX, y);
+                ctx.lineTo(q1X, y);
+                ctx.moveTo(q3X, y);
+                ctx.lineTo(maxX, y);
+                ctx.stroke();
+
+                // whisker caps
+                ctx.beginPath();
+                ctx.moveTo(minX, y-20);
+                ctx.lineTo(minX, y+20);
+
+                ctx.moveTo(maxX, y-20);
+                ctx.lineTo(maxX, y+20);
+                ctx.stroke();
+
+                // median
+                ctx.strokeStyle = "red";
+                ctx.beginPath();
+                ctx.moveTo(medX, y-30);
+                ctx.lineTo(medX, y+30);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }]
+    });
+}
+</script>
+
+</body>
+</html>
